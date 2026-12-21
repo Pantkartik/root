@@ -2343,6 +2343,23 @@ std::vector<HS3::DistributionRef> const *RooJSONFactoryWSTool::channelConstraint
    return found != all.end() ? &found->second : nullptr;
 }
 
+void RooJSONFactoryWSTool::setFormulaBinnings(std::string const &name, std::vector<HS3::BinnedAxis> axes)
+{
+   if (_export) {
+      _export->doc.rooFit.formulaBinnings[name] = std::move(axes);
+   }
+}
+
+std::vector<HS3::BinnedAxis> const *RooJSONFactoryWSTool::formulaBinnings(std::string const &name) const
+{
+   if (!_import) {
+      return nullptr;
+   }
+   auto const &all = _import->document.rooFit.formulaBinnings;
+   auto found = all.find(name);
+   return found != all.end() ? &found->second : nullptr;
+}
+
 RooJSONFactoryWSTool::~RooJSONFactoryWSTool() = default;
 
 HS3::Version RooJSONFactoryWSTool::hs3Version() const

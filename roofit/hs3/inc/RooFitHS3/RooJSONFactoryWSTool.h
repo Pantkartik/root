@@ -29,6 +29,7 @@ class RooJSONFactoryWSTool;
 
 namespace RooFit {
 namespace HS3 {
+struct BinnedAxis;
 struct Distribution;
 struct HistFactoryDist;
 struct ParameterPoint;
@@ -262,6 +263,13 @@ public:
    /// The constraint terms that the document that is currently being imported adds to the HistFactory distribution
    /// `dist`, besides those that its modifiers name, or nullptr if there are none.
    std::vector<RooFit::HS3::DistributionRef> const *channelConstraints(std::string const &dist) const;
+
+   /// Record the binnings of the observables of the generic distribution or function `name` during an export. They
+   /// are written to misc.ROOT_internal, because HS3 0.3 does not define "axes" on these types.
+   void setFormulaBinnings(std::string const &name, std::vector<RooFit::HS3::BinnedAxis> axes);
+   /// The binnings that the document that is currently being imported gives to the generic distribution or function
+   /// `name` in misc.ROOT_internal, or nullptr if there are none.
+   std::vector<RooFit::HS3::BinnedAxis> const *formulaBinnings(std::string const &name) const;
 
    /// Whether the constraint term `pdf` contributes to the likelihoods of the document that is currently being
    /// imported as a component of a combined distribution with data, by itself or as a component of an array

@@ -552,6 +552,9 @@ struct RooFitInternal {
    /// Axes that the components of a combined data set share, but that are no variate of any distribution, e.g. an
    /// event number, by combined data set. They have no statistical meaning, and may be shared.
    std::map<std::string, std::vector<std::string>> bookkeepingColumns;
+   /// The binnings that the observables of a generic distribution or function (RooGenericPdf, RooFormulaVar) have,
+   /// by name of the distribution or function. HS3 0.3 does not define "axes" on these types.
+   std::map<std::string, std::vector<BinnedAxis>> formulaBinnings;
 };
 
 struct Diagnostic {

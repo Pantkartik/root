@@ -1005,9 +1005,12 @@ TEST(RooFitHS3, BinnedGenericPdfUniformRoundTrip)
    source.import(pdf, RooFit::Silence());
 
    Doc doc{source};
-   EXPECT_TRUE(matches(doc, "distributions/binnedPdf/axes/x", R"({"min": 0.0, "max": 10.0, "edges": "<absent>"})"));
+   // HS3 0.3 does not define "axes" on generic distributions, so the binning is not part of the object.
+   EXPECT_FALSE(doc.has("distributions/binnedPdf/axes"));
+   EXPECT_TRUE(matches(doc, "misc/ROOT_internal/formula_binnings/binnedPdf/x",
+                       R"({"min": 0.0, "max": 10.0, "edges": "<absent>"})"));
    // With JSONNode::val_int(), which the tests don't cover otherwise.
-   EXPECT_EQ(doc["distributions/binnedPdf/axes/x/nbins"].val_int(), 5);
+   EXPECT_EQ(doc["misc/ROOT_internal/formula_binnings/binnedPdf/x/nbins"].val_int(), 5);
 
    Imported imported{doc};
    auto *importedPdf = object<RooGenericPdf>(imported, "binnedPdf");
@@ -1032,7 +1035,8 @@ TEST(RooFitHS3, BinnedFormulaVarUniformRoundTripAndTypeAliases)
 
    Doc doc{source};
    EXPECT_TRUE(matches(doc, "functions/binnedFunction", R"({"type": "generic"})"));
-   ASSERT_TRUE(doc.has("functions/binnedFunction/axes"));
+   EXPECT_FALSE(doc.has("functions/binnedFunction/axes"));
+   ASSERT_TRUE(doc.has("misc/ROOT_internal/formula_binnings/binnedFunction"));
 
    Imported legacyImport{doc};
    auto *legacyFormula = object<RooFormulaVar>(legacyImport, "binnedFunction");
@@ -1060,8 +1064,10 @@ TEST(RooFitHS3, BinnedGenericPdfMultipleAxesAndExplicitEdgesRoundTrip)
    source.import(pdf, RooFit::Silence());
 
    Doc doc{source};
-   EXPECT_EQ(doc["distributions/binnedPdf/axes"].num_children(), 2u);
-   EXPECT_TRUE(matches(doc, "distributions/binnedPdf/axes/x", R"({"edges": [1.0, 3.0, 5.0, 9.0]})"));
+   EXPECT_FALSE(doc.has("distributions/binnedPdf/axes"));
+   EXPECT_EQ(doc["misc/ROOT_internal/formula_binnings/binnedPdf"].num_children(), 2u);
+   EXPECT_TRUE(
+      matches(doc, "misc/ROOT_internal/formula_binnings/binnedPdf/x", R"({"edges": [1.0, 3.0, 5.0, 9.0]})"));
 
    Imported imported{doc};
    auto *importedPdf = object<RooGenericPdf>(imported, "binnedPdf");
@@ -1096,6 +1102,26 @@ TEST(RooFitHS3, GenericFormulaWithoutBinningHasNoAxes)
    Doc doc{source};
    EXPECT_FALSE(doc.has("distributions/ordinaryPdf/axes"));
    EXPECT_FALSE(doc.has("functions/ordinaryFunction/axes"));
+   EXPECT_FALSE(doc.has("misc/ROOT_internal/formula_binnings"));
+}
+
+// Documents of older versions of ROOT have the binnings as "axes" of the generic distribution. They are still read.
+TEST(RooFitHS3, BinnedGenericPdfReadsAxesOfTheObject)
+{
+   RooRealVar x{"x", "x", 0.0, 10.0};
+   RooGenericPdf pdf{"binnedPdf", "binnedPdf", "floor(x)", RooArgList{x}};
+   pdf.setBinning(x, RooUniformBinning{0.0, 10.0, 5}, /*checkFlatness=*/false);
+
+   RooWorkspace source{"source"};
+   source.import(pdf, RooFit::Silence());
+
+   // The "axes" of the object take precedence, so the number of bins tells where the binning was read from.
+   Imported imported{replaced(toJSON(source), R"("type":"generic_dist")",
+                              R"("type":"generic_dist","axes":[{"name":"x","min":0.0,"max":10.0,"nbins":7}])")};
+   auto *importedPdf = object<RooGenericPdf>(imported, "binnedPdf");
+   const RooAbsBinning *binning = importedPdf->getBinning(*imported.var("x"));
+   ASSERT_NE(binning, nullptr);
+   EXPECT_EQ(binning->numBins(), 7);
 }
 
 TEST(RooFitHS3, BinnedGenericRejectsMalformedAxes)
@@ -1108,7 +1134,7 @@ TEST(RooFitHS3, BinnedGenericRejectsMalformedAxes)
    source.import(pdf, RooFit::Silence());
    const std::string validJson = toJSON(source);
 
-   // What is rejected in the place of the exported "axes" of the pdf.
+   // What is rejected in the place of the exported binnings of the pdf.
    const std::vector<std::string> malformedAxes{
       R"("not-a-sequence")",
       // An axis twice.
@@ -1124,11 +1150,11 @@ TEST(RooFitHS3, BinnedGenericRejectsMalformedAxes)
       R"([{"name": "x", "min": "not-a-number", "max": 10.0, "nbins": 5}])",
       R"([{"name": "x", "edges": ["not-a-number", 1.0, 2.0]}])",
    };
-   const std::string validAxes = R"("axes":[{"max":10.0,"min":0.0,"name":"x","nbins":5}])";
+   const std::string validAxes = R"("binnedPdf":[{"max":10.0,"min":0.0,"name":"x","nbins":5}])";
    for (auto const &axes : malformedAxes) {
       SCOPED_TRACE(axes);
-      // Outside of EXPECT_THROW, such that the test fails if the exported "axes" are not found.
-      const std::string malformed = replaced(validJson, validAxes, "\"axes\":" + axes);
+      // Outside of EXPECT_THROW, such that the test fails if the exported binnings are not found.
+      const std::string malformed = replaced(validJson, validAxes, "\"binnedPdf\":" + axes);
       EXPECT_THROW(Imported{malformed}, std::runtime_error);
    }
 }

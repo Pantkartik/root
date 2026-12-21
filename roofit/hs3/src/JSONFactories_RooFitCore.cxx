@@ -269,17 +269,23 @@ void translateImportedExpression(TString &expr)
    expr = ifElseToTernary(expr.Data()).c_str();
 }
 
-// Give the formula the binnings of its "axes", which are read like the axes of binned data.
+// Give the formula the binnings that the document gives it. ROOT writes them to misc.ROOT_internal, because HS3 0.3
+// does not define "axes" on generic distributions and functions. Documents of older versions of ROOT have them as
+// "axes" of the object, which is still read. They are read like the axes of binned data.
 template <class RooArg_t>
-void importFormulaBinnings(RooArg_t &arg, const JSONNode &node)
+void importFormulaBinnings(RooJSONFactoryWSTool *tool, RooArg_t &arg, const JSONNode &node)
 {
-   if (!node.has_child("axes")) {
+   std::vector<HS3::BinnedAxis> axes;
+   if (node.has_child("axes")) {
+      HS3::Diagnostics diagnostics;
+      axes = HS3::parseBinnedAxes(node["axes"], diagnostics);
+      HS3::report(diagnostics, std::string(arg.GetName()) + ".axes");
+   } else if (auto const *found = tool->formulaBinnings(arg.GetName())) {
+      axes = *found;
+   } else {
       return;
    }
    const std::string context = "generic formula '" + std::string(arg.GetName()) + "'";
-   HS3::Diagnostics diagnostics;
-   const std::vector<HS3::BinnedAxis> axes = HS3::parseBinnedAxes(node["axes"], diagnostics);
-   HS3::report(diagnostics, std::string(arg.GetName()) + ".axes");
 
    std::set<std::string> axisNames;
    for (HS3::BinnedAxis const &axis : axes) {
@@ -322,7 +328,7 @@ void importFormulaArg(RooJSONFactoryWSTool *tool, const JSONNode &p)
       dependents.add(*dependent);
    }
    RooArg_t arg{name.c_str(), formula, dependents};
-   importFormulaBinnings(arg, p);
+   importFormulaBinnings(tool, arg, p);
    tool->wsImport(arg);
 }
 
@@ -1257,7 +1263,7 @@ void checkExpressionRefersToNoPdf(RooAbsArg const &formula, RooAbsCollection con
 }
 
 template <class RooArg_t>
-void exportFormulaArg(RooJSONFactoryWSTool *, RooArg_t const &pdf, JSONNode &elem)
+void exportFormulaArg(RooJSONFactoryWSTool *tool, RooArg_t const &pdf, JSONNode &elem)
 {
    checkExpressionRefersToNoPdf(pdf, pdf.dependents());
    TString expression(pdf.expression());
@@ -1284,6 +1290,8 @@ void exportFormulaArg(RooJSONFactoryWSTool *, RooArg_t const &pdf, JSONNode &ele
    }
    elem["expression"] << expression.Data();
 
+   // HS3 0.3 does not define "axes" on generic distributions and functions, so the binnings are kept out of the object.
+   std::vector<HS3::BinnedAxis> binnings;
    for (const RooAbsArg *dependent : pdf.dependents()) {
       auto const *observable = dynamic_cast<const RooAbsRealLValue *>(dependent);
       if (!observable) {
@@ -1294,7 +1302,10 @@ void exportFormulaArg(RooJSONFactoryWSTool *, RooArg_t const &pdf, JSONNode &ele
          continue;
       }
 
-      HS3::writeAxis(elem["axes"].set_seq().append_child(), HS3::toBinnedAxis(observable->GetName(), *binning));
+      binnings.push_back(HS3::toBinnedAxis(observable->GetName(), *binning));
+   }
+   if (!binnings.empty()) {
+      tool->setFormulaBinnings(pdf.GetName(), std::move(binnings));
    }
 }
 

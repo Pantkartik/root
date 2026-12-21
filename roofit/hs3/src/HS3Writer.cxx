@@ -38,6 +38,11 @@ void writeValue(JSONNode &node, Ref<Tag> const &ref)
    node << ref.name;
 }
 
+void writeValue(JSONNode &node, BinnedAxis const &axis)
+{
+   writeAxis(node, axis);
+}
+
 void writeValue(JSONNode &node, NameOrNumber const &value)
 {
    std::visit([&](auto const &v) { node << v; }, value);
@@ -368,6 +373,7 @@ void writeRooFitInternal(JSONNode &root, RooFitInternal const &internal)
    writeInternal(root, "histfactory_constraints", internal.channelConstraints);
    writeInternal(root, "auxiliary_channels", internal.auxiliaryChannels);
    writeInternal(root, "bookkeeping_columns", internal.bookkeepingColumns);
+   writeInternal(root, "formula_binnings", internal.formulaBinnings);
    if (!internal.stepWidths.empty()) {
       JSONNode &stepWidths = root.get("misc", "minimization")["parameter_stepwidths"].set_seq();
       for (auto const &stepWidth : internal.stepWidths) {

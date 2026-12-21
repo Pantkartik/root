@@ -1112,6 +1112,7 @@ void readMisc(Cursor const &root, RooFitInternal &out)
    ar.optional("histfactory_constraints", out.channelConstraints);
    ar.optional("auxiliary_channels", out.auxiliaryChannels);
    ar.optional("bookkeeping_columns", out.bookkeepingColumns);
+   ar.optional("formula_binnings", out.formulaBinnings);
 }
 
 void readMetadata(Cursor const &root, Metadata &out)
