@@ -1657,8 +1657,14 @@ ROOT::RResult<void> RNTupleMergeStrategyDefault::MergeSourceClusters(RPageSource
       // (remember that commonColumns contains all columns associated to the common fields for this source).
       for (const auto &[fieldDesc, columnIds] : columnsInCluster) {
          const auto &fieldFQName = fSrcDescriptor->GetQualifiedFieldName(fieldDesc->GetId());
-         const auto cardinality = fieldDesc->GetColumnCardinality();
-         for (auto i = 0u; i < fieldDesc->GetLogicalColumnIds().size(); ++i) {
+         // NOTE: we must iterate over the column representations of the *destination* field, not of the source one:
+         // the destination may have more representations than the source (e.g. after merging a file with a different
+         // encoding of the same column), and all of those that are not active in this cluster must be suppressed.
+         const auto dstFieldId = fDstDescriptor.FindFieldId(fieldFQName);
+         assert(dstFieldId != ROOT::kInvalidDescriptorId);
+         const auto &dstFieldDesc = fDstDescriptor.GetFieldDescriptor(dstFieldId);
+         const auto cardinality = dstFieldDesc.GetColumnCardinality();
+         for (auto i = 0u; i < dstFieldDesc.GetLogicalColumnIds().size(); ++i) {
             const auto colIndex = i % cardinality;
             const auto reprIndex = i / cardinality;
             const auto colName = "." + fieldFQName + '.' + std::to_string(colIndex) + '.' + std::to_string(reprIndex);

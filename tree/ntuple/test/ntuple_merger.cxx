@@ -1455,6 +1455,50 @@ TEST(RNTupleMerger, MultipleRepresentations)
    }
 }
 
+TEST(RNTupleMerger, AlternatingColumnRepresentations)
+{
+   // Merge three files whose only column representation alternates between split and non-split encodings
+   // (split, non-split, split). The data of every entry must be preserved.
+   const std::vector<ROOT::ENTupleColumnType> types{ROOT::ENTupleColumnType::kSplitReal32,
+                                                    ROOT::ENTupleColumnType::kReal32,
+                                                    ROOT::ENTupleColumnType::kSplitReal32};
+   std::vector<std::unique_ptr<FileRaii>> inputGuards;
+   for (std::size_t i = 0; i < types.size(); ++i) {
+      inputGuards.push_back(
+         std::make_unique<FileRaii>("test_ntuple_merge_altrep_in_" + std::to_string(i) + ".root"));
+      auto model = RNTupleModel::Create();
+      auto fld = std::make_unique<RField<float>>("x");
+      fld->SetColumnRepresentatives({{types[i]}});
+      model->AddField(std::move(fld));
+      auto ptr = model->GetDefaultEntry().GetPtr<float>("x");
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntuple", inputGuards.back()->GetPath());
+      *ptr = 42.f + i;
+      writer->Fill();
+   }
+
+   FileRaii fileGuardOut("test_ntuple_merge_altrep_out.root");
+   {
+      std::vector<std::unique_ptr<RPageSource>> sources;
+      std::vector<RPageSource *> sourcePtrs;
+      for (const auto &guard : inputGuards) {
+         sources.push_back(RPageSource::Create("ntuple", guard->GetPath()));
+         sourcePtrs.push_back(sources.back().get());
+      }
+      auto destination = std::make_unique<RPageSinkFile>("ntuple", fileGuardOut.GetPath(), RNTupleWriteOptions());
+      RNTupleMerger merger{std::move(destination)};
+      auto res = merger.Merge(sourcePtrs);
+      ASSERT_TRUE(bool(res)) << res.GetError()->GetReport();
+   }
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuardOut.GetPath());
+   ASSERT_EQ(types.size(), reader->GetNEntries());
+   auto ptr = reader->GetModel().GetDefaultEntry().GetPtr<float>("x");
+   for (std::size_t i = 0; i < types.size(); ++i) {
+      reader->LoadEntry(i);
+      EXPECT_FLOAT_EQ(42.f + i, *ptr) << "entry " << i;
+   }
+}
+
 TEST(RNTupleMerger, MultipleRepresentations2)
 {
    // Like MultipleRepresentations but using fields with increased cardinality
